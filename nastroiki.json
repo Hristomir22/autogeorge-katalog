@@ -1,0 +1,37 @@
+{
+  "_info": "Кои коли влизат в Meta каталога. Модели = brand/model от адреса в autogeorge.com. За всеки модел: най-евтините (cheapest) + най-новите обяви (newest), без повторения.",
+  "year_from": "201901",
+  "mileage_to": 140000,
+  "cheapest": 12,
+  "newest": 6,
+  "min_cars": 300,
+  "_min_cars_info": "Ако излязат по-малко коли (сайтът не отговаря), каталогът НЕ се обновява, за да не изчезнат колите от рекламите.",
+  "skip_words": ["rental", "renter", "rent car", "cargo", "렌트", "taxi", "택시", "commercial"],
+  "groups": [
+    {
+      "origin": "Китай",
+      "catalog": "china",
+      "params": {"fuel_type": "5739185"},
+      "models": [
+        "byd/seal", "byd/sealion-07-ev", "byd/sealion-06", "byd/yuan-plus", "byd/dolphin", "byd/seagull",
+        "byd/han", "byd/tang", "zeekr/001", "zeekr/7x", "zeekr/x", "zeekr/007", "xiaomi/su7", "xiaomi/yu7",
+        "xpeng/p7", "xpeng/g6", "xpeng/g9", "nio/et5", "nio/es6", "avatr/avatr-11", "avatr/avatr-12",
+        "avatr/avatr-07", "leapmotor/leapmotor-c10", "leapmotor/leapmotor-b10", "galaxy/galaxy-e5",
+        "denza/denza-n7", "deepal/deepal-s07"
+      ]
+    },
+    {
+      "origin": "Корея",
+      "catalog": "korea",
+      "params": {},
+      "models": [
+        "kia/k5", "kia/sportage", "kia/sorento", "kia/seltos", "kia/stonic", "kia/k3", "kia/niro", "kia/carnival",
+        "kia/k8", "kia/ev6", "hyundai/sonata", "hyundai/tucson", "hyundai/santafe", "hyundai/kona", "hyundai/avante",
+        "hyundai/i30", "hyundai/grandeur", "hyundai/palisade", "hyundai/ioniq-5", "genesis/g80", "genesis/gv70",
+        "genesis/gv80", "mercedes-benz/e-class", "mercedes-benz/c-class", "mercedes-benz/s-class",
+        "mercedes-benz/glc-class", "mercedes-benz/gle-class", "bmw/3-series", "bmw/5-series", "bmw/4-series",
+        "bmw/x3", "bmw/x5", "audi/a6", "audi/a4", "audi/q5", "audi/q7", "volkswagen/tiguan"
+      ]
+    }
+  ]
+}
