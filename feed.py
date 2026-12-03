@@ -146,6 +146,7 @@ def collect(cfg, proba=False):
 def item_xml(c):
     year = (re.search(r"(\d{4})\s*$", c["date"]) or [None, ""])[1]
     title = re.sub(r"\s+", " ", f"{c['name']} {c['sub']} {year}").strip()
+    title = re.sub(r"^(\S+) \1\b", r"\1", title, flags=re.I)  # „Denza Denza N7“ -> „Denza N7“
     parts = [f"{sp(c['km'])} км", c["fuel"], c["trans"]]
     desc = (f"{title}, " + ", ".join(p for p in parts if p) +
             f". Внос от {c['origin']}, цена до ключ {sp(c['price'])} €. AutoGeorge 0886 967 005")
