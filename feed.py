@@ -5,7 +5,7 @@ ID на всяка кола = content_ids, който сайтът праща к
 номерът на обявата при източника (Encar / китайския сайт), не номерът /product/N/ на сайта.
 
     python -X utf8 feed.py            -> autogeorge-feed.xml + otchet.txt
-    python -X utf8 feed.py --proba    -> само по 2 модела от група (бърз тест)
+    python -X utf8 feed.py --proba    -> само Kia и BYD, по 3 модела (бърз тест)
 """
 import argparse
 import html as htmllib
@@ -115,32 +115,71 @@ def list_url(cat, model, params, cfg, sort):
 
 def skip(cfg, c):
     t = f"{c['name']} {c['sub']}".lower()
-    return any(w.lower() in t for w in cfg["skip_words"])
+    # цели думи: „van“ не бива да хваща Hyundai „Avante“
+    return any(re.search(rf"(?<![a-z]){re.escape(w.lower())}(?![a-z])", t) for w in cfg["skip_words"])
+
+
+def fuel_ok(g, c):
+    """Китай: само електрически и хибриди; празен списък = всички горива."""
+    if not g.get("fuels"):
+        return True
+    f = c["fuel"].lower()
+    return any(w in f for w in g["fuels"]) and not any(w in f for w in g.get("fuels_skip", []))
+
+
+OPT = r'data-value="([^"]+)" data-text="([^"]+)"\s*data-code="([^"]+)"'
+
+
+def brand_models(cat, code, all_brands):
+    """Моделите на марката от падащото меню на страницата ѝ (без марките и числовите филтри)."""
+    h = get(f"{BASE}/{cat}/{code}/?model=") or ""  # без „?model=“ корейската част не показва моделите
+    return [m for _, _, m in re.findall(OPT, h) if m not in all_brands and not m.isdigit()]
 
 
 def collect(cfg, proba=False):
-    jobs = []
+    # 1) моделите на всяка избрана марка
+    model_jobs = []
     for g in cfg["groups"]:
-        for model in g["models"][:2] if proba else g["models"]:
-            for sort in ("price-asc", "id-desc"):
-                jobs.append((g, model, sort, list_url(g["catalog"], model, g["params"], cfg, sort)))
+        all_brands = {c for _, _, c in re.findall(OPT, get(f"{BASE}/{g['catalog']}/") or "")}
+        for label, codes in g["brands"].items():
+            for code in codes:
+                model_jobs.append((g, label, code, all_brands))
+    if proba:
+        model_jobs = [j for j in model_jobs if j[2] in ("kia", "byd")]
     with ThreadPoolExecutor(6) as ex:
-        pages = list(ex.map(lambda j: get(j[3]), jobs))
+        models = list(ex.map(lambda j: brand_models(j[0]["catalog"], j[2], j[3]), model_jobs))
 
-    chosen, per_model = {}, {}
-    for (g, model, sort, _), page in zip(jobs, pages):
+    # 2) най-евтините коли от всеки модел; 3) най-новите — само за модели, които имат коли
+    skip_models = set(cfg.get("exclude_models", []))
+    cheap = []
+    for (g, label, code, _), ms in zip(model_jobs, models):
+        if not ms:
+            log(f"  - {code}: не намерих модели (грешен код на марката?)")
+        for m in ms[:3] if proba else ms:
+            if f"{code}/{m}" not in skip_models:
+                cheap.append((g, label, f"{code}/{m}", "price-asc",
+                              list_url(g["catalog"], f"{code}/{m}", {}, cfg, "price-asc")))
+    with ThreadPoolExecutor(8) as ex:
+        cheap_pages = list(ex.map(lambda j: get(j[4]), cheap))
+    newest = [(g, label, model, "id-desc", list_url(g["catalog"], model, {}, cfg, "id-desc"))
+              for (g, label, model, _, _), p in zip(cheap, cheap_pages) if p and 'product__card"' in p]
+    with ThreadPoolExecutor(8) as ex:
+        new_pages = list(ex.map(lambda j: get(j[4]), newest))
+    jobs, pages = cheap + newest, cheap_pages + new_pages
+    log(f"Модели: {len(cheap)}, с коли: {len(newest)}; прочетени страници: {len(jobs)}")
+
+    chosen, per_brand = {}, {}
+    for (g, label, model, sort, _), page in zip(jobs, pages):
         n = cfg["cheapest"] if sort == "price-asc" else cfg["newest"]
         ok = [c for c in parse_cards(page, g["catalog"], g["origin"])
-              if c["price"] and c["km"] is not None and not skip(cfg, c)]
+              if c["price"] and c["km"] is not None and not skip(cfg, c) and fuel_ok(g, c)]
         for c in ok[:n]:
             if c["url"] not in chosen:
+                c["brand"] = label
                 chosen[c["url"]] = c
-                per_model[model] = per_model.get(model, 0) + 1
-    for g in cfg["groups"]:
-        for model in g["models"][:2] if proba else g["models"]:
-            if not per_model.get(model):
-                log(f"  - {model}: няма коли (или грешен адрес на модела)")
-    return list(chosen.values()), per_model
+                key = f"{g['origin']} {label}"
+                per_brand[key] = per_brand.get(key, 0) + 1
+    return list(chosen.values()), per_brand
 
 
 def item_xml(c):
@@ -150,7 +189,7 @@ def item_xml(c):
     parts = [f"{sp(c['km'])} км", c["fuel"], c["trans"]]
     desc = (f"{title}, " + ", ".join(p for p in parts if p) +
             f". Внос от {c['origin']}, цена до ключ {sp(c['price'])} €. AutoGeorge 0886 967 005")
-    brand = c["name"].split(" ")[0]
+    brand = c.get("brand") or c["name"].split(" ")[0]
     f = {
         "g:id": c["id"], "g:title": title[:150], "g:description": desc,
         "g:link": c["url"], "g:image_link": c["image"], "g:brand": brand,
@@ -173,7 +212,7 @@ def main():
     cars, per_model = collect(cfg, a.proba)
     need = [c for c in cars if not c["id"]]
     log(f"Избрани {len(cars)} коли; отварям {len(need)} страници за номера/снимка…")
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(8) as ex:
         list(ex.map(details, need))
 
     seen, items = set(), []
@@ -202,7 +241,7 @@ def main():
         by_origin[c["origin"]] = by_origin.get(c["origin"], 0) + 1
     log(f"Готово за {time.time() - t0:.0f} сек.: {len(items)} коли в каталога "
         + ", ".join(f"{k} {v}" for k, v in by_origin.items()) + f" -> {a.out}")
-    log("По модели: " + ", ".join(f"{m} {n}" for m, n in sorted(per_model.items())))
+    log("По марки: " + ", ".join(f"{m} {n}" for m, n in sorted(per_model.items())))
     with open(os.path.join(HERE, "otchet.txt"), "w", encoding="utf-8") as fh:
         fh.write(datetime.now().strftime("%d.%m.%Y %H:%M") + "\n" + "\n".join(LOG) + "\n")
 
